@@ -15,9 +15,10 @@ Live site: https://asadkhan282.github.io/vecx-space/
 - **Radiation resilience tax (ECC + Young/Daly checkpointing + SEL watchdog):** `1/wk` = **1.44%** · `1/day` = **2.52%** · `1/12h (SAA)` = **3.26%** · `1/hr (storm)` = **10.21%**.
 
 ### Trade Study & Validation Plots
-[vecx_node_analysis.png]
-[vecx_mission_readiness_top.png]
-[vecx_mission_readiness_bottom.png]
+
+<p><img src="vecx_node_analysis.png" alt="VecX 10 kW Node Trade Study" width="100%"></p>
+<p><img src="vecx_mission_readiness_top.png" alt="VecX Mission Readiness Top" width="100%"></p>
+<p><img src="vecx_mission_readiness_bottom.png" alt="VecX Mission Readiness Bottom" width="100%"></p>
 
 ## 2. Hardware / VLSI Resilience Suite (`vecx-rtl` v1.0)
 
@@ -32,4 +33,5 @@ Run all 5 self-checking testbenches in one click on Windows with **`run_all.bat`
 | `thermal_throttle_ctrl.sv` | `tb_thermal_throttle_ctrl.sv` | **7/7 PASS** (JEDEC `85/95 °C` hysteresis DVFS guard) |
 
 ### SEL Watchdog Waveform (`sel_watchdog.sv`)
-[gtkwave.png]
+
+<p><img src="gtkwave.png" alt="VecX SEL Watchdog GTKWave Waveform" width="100%"></p>
