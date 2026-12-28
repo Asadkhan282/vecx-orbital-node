@@ -1,0 +1,6 @@
+*.vcd
+sel_sim
+ecc_sim
+slice_sim
+scrub_sim
+therm_sim
