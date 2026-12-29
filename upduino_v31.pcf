@@ -1,0 +1,54 @@
+# UPduino v3.1 (Lattice iCE40UP5K-SG48) pin constraints for vecx_node_fpga_top
+# 38 pins total: 23 inputs (normal GPIO) + 15 outputs (9 GPIO, 3 RGB LED, 3 SPI-shared)
+
+# --- Clock & Reset ---
+set_io clk              20   # 12 MHz osc via jumper R16 (global clock IOB_25B_G3)
+set_io rst_n            2    # Pull-up capable GPIO
+
+# --- Fault / Scrubber Control Inputs ---
+set_io overcurrent_flag 23
+set_io clear_fault      25
+set_io rd_valid         26
+set_io scrub_enable     27
+set_io scrub_tick       32
+
+# --- Stimulus Loader Bus Inputs ---
+set_io load_en          35
+set_io load_sel[0]      31
+set_io load_sel[1]      37
+set_io load_sel[2]      34
+set_io data_in[0]       43
+set_io data_in[1]       36
+set_io data_in[2]       42
+set_io data_in[3]       38
+set_io data_in[4]       28
+set_io data_in[5]       10
+set_io data_in[6]       12
+set_io data_in[7]       21
+
+# --- Telemetry Mux Select Inputs ---
+set_io telem_sel[0]     13
+set_io telem_sel[1]     19
+set_io telem_sel[2]     18
+set_io telem_sel[3]     11
+
+# --- Status & Control Outputs (Normal GPIOs) ---
+set_io pwr_en           9
+set_io slice_isolated   6
+set_io safe_mode        44
+set_io scrub_we         4
+
+# --- Interrupt Outputs (Onboard RGB LEDs: output-only, active-low open-drain) ---
+set_io fault_irq         41  # Red LED
+set_io thermal_irq       39  # Green LED
+set_io node_rollback_irq 40  # Blue LED
+
+# --- Telemetry Data Outputs (lower 5 on GPIO, upper 3 on SPI-shared; pin 16 CS left free) ---
+set_io telem_data[0]    3
+set_io telem_data[1]    48
+set_io telem_data[2]    45
+set_io telem_data[3]    47
+set_io telem_data[4]    46
+set_io telem_data[5]    14   # Shared w/ SPI MISO / FTDI TXD
+set_io telem_data[6]    15   # Shared w/ SPI SCK  / FTDI RXD
+set_io telem_data[7]    17   # Shared w/ SPI MOSI
