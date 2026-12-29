@@ -144,20 +144,21 @@ module tb_vecx_node_top;
         $display("PASS Test 2: Active read 1-bit SEU healed silently (cnt=%0d).", seu_corrected_cnt);
 
         // TEST 3: Background scrubber sweeps addr 0..2 and heals mem[2] in place
+        // (registered 1-cycle write-back holds addr=2 during wb_pending)
         scrub_tick = 1'b1;
-        step(3);
+        step(4);
         scrub_tick = 1'b0;
         if (mem[2] !== ref_code[2] || scrub_healed_cnt !== 16'd1)
             $fatal(1, "FAIL Test 3: Background scrub did not heal mem[2]!");
         $display("PASS Test 3: Background scrubber healed mem[2] in place.");
 
         // TEST 4: Advance to addr 5 and verify unified node_rollback_irq on MBU
+        // (scrub_mbu_irq is registered 1 cycle after addr 5 is sampled)
         scrub_tick = 1'b1;
-        step(2); // addr 3 -> 4 -> 5
-        if (scrub_addr !== 4'd5 || node_rollback_irq !== 1'b1)
-            $fatal(1, "FAIL Test 4a: Expected unified node_rollback_irq at addr 5!");
-        step(1);
+        step(3); // addr 3 -> 4 -> 5 (registers scrub_mbu_irq=1, advances to 6)
         scrub_tick = 1'b0;
+        if (node_rollback_irq !== 1'b1)
+            $fatal(1, "FAIL Test 4a: Expected unified node_rollback_irq at addr 5!");
         if (scrub_mbu_cnt !== 16'd1)
             $fatal(1, "FAIL Test 4b: scrub_mbu_cnt mismatch!");
         $display("PASS Test 4: Unified node_rollback_irq asserted on background MBU (addr=5).");

@@ -1,0 +1,8 @@
+read_verilog -sv secded_13_8.sv sel_watchdog.sv vecx_slice_top.sv dram_scrubber.sv thermal_throttle_ctrl.sv vecx_node_top.sv
+hierarchy -check -top vecx_node_top
+proc; opt; fsm; opt; memory; opt
+techmap; opt
+abc -g simple
+clean
+stat -top vecx_node_top
+write_verilog -noattr vecx_node_top_netlist.v

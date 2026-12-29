@@ -25,10 +25,19 @@ module sel_watchdog #(
         ST_ISOLATED  = 2'b11
     } state_t;
 
+    localparam int MAX_TIMER = (OFF_CYCLES > BLANK_CYCLES) ? OFF_CYCLES : BLANK_CYCLES;
+    localparam int TIMER_W   = (MAX_TIMER > 1) ? $clog2(MAX_TIMER) : 1;
+    localparam int OC_W      = $clog2(DEGLITCH_CYCLES + 1);
+
+    localparam logic [TIMER_W-1:0] OFF_LAST   = TIMER_W'(OFF_CYCLES - 1);
+    localparam logic [TIMER_W-1:0] BLANK_LAST = TIMER_W'(BLANK_CYCLES - 1);
+    localparam logic [OC_W-1:0]    OC_LIMIT   = OC_W'(DEGLITCH_CYCLES);
+    localparam logic [OC_W-1:0]    OC_LAST    = OC_W'(DEGLITCH_CYCLES - 1);
+
     state_t state, next_state;
 
-    logic [$clog2(DEGLITCH_CYCLES+1)-1:0] oc_cnt;
-    logic [15:0]                          timer_cnt;
+    logic [OC_W-1:0]    oc_cnt;
+    logic [TIMER_W-1:0] timer_cnt;
 
     // --- State Register & Counters ---
     always_ff @(posedge clk) begin
@@ -44,7 +53,7 @@ module sel_watchdog #(
                 ST_NORMAL: begin
                     timer_cnt <= '0;
                     if (overcurrent_flag) begin
-                        if (oc_cnt < DEGLITCH_CYCLES[$clog2(DEGLITCH_CYCLES+1)-1:0])
+                        if (oc_cnt < OC_LIMIT)
                             oc_cnt <= oc_cnt + 1'b1;
                     end else begin
                         oc_cnt <= '0;
@@ -57,18 +66,18 @@ module sel_watchdog #(
 
                 ST_CUT_POWER: begin
                     oc_cnt <= '0;
-                    if (timer_cnt < OFF_CYCLES[15:0] - 16'd1)
-                        timer_cnt <= timer_cnt + 16'd1;
-                    else
+                    if (timer_cnt == OFF_LAST)
                         timer_cnt <= '0;
+                    else
+                        timer_cnt <= timer_cnt + 1'b1;
                 end
 
                 ST_BOOT_WAIT: begin
                     oc_cnt <= '0;
-                    if (timer_cnt < BLANK_CYCLES[15:0] - 16'd1)
-                        timer_cnt <= timer_cnt + 16'd1;
-                    else
+                    if (timer_cnt == BLANK_LAST)
                         timer_cnt <= '0;
+                    else
+                        timer_cnt <= timer_cnt + 1'b1;
                 end
 
                 ST_ISOLATED: begin
@@ -93,7 +102,7 @@ module sel_watchdog #(
         next_state = state;
         case (state)
             ST_NORMAL: begin
-                if (overcurrent_flag && (oc_cnt >= DEGLITCH_CYCLES[$clog2(DEGLITCH_CYCLES+1)-1:0] - 1)) begin
+                if (overcurrent_flag && (oc_cnt >= OC_LAST)) begin
                     if (retry_count >= MAX_RETRIES[1:0] - 2'd1)
                         next_state = ST_ISOLATED;
                     else
@@ -102,12 +111,12 @@ module sel_watchdog #(
             end
 
             ST_CUT_POWER: begin
-                if (timer_cnt >= OFF_CYCLES[15:0] - 16'd1)
+                if (timer_cnt == OFF_LAST)
                     next_state = ST_BOOT_WAIT;
             end
 
             ST_BOOT_WAIT: begin
-                if (timer_cnt >= BLANK_CYCLES[15:0] - 16'd1)
+                if (timer_cnt == BLANK_LAST)
                     next_state = ST_NORMAL;
             end
 

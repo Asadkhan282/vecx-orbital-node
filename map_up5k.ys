@@ -1,0 +1,2 @@
+read_verilog -sv secded_13_8.sv sel_watchdog.sv vecx_slice_top.sv dram_scrubber.sv thermal_throttle_ctrl.sv vecx_node_top.sv vecx_node_fpga_top.sv
+synth_ice40 -top vecx_node_fpga_top -json vecx_node_up5k.json

@@ -1,0 +1,17 @@
+# 1. Load golden RTL
+read_verilog -sv secded_13_8.sv sel_watchdog.sv vecx_slice_top.sv dram_scrubber.sv thermal_throttle_ctrl.sv vecx_node_top.sv
+hierarchy -check -top vecx_node_top
+proc; flatten; opt_clean
+design -stash gold
+
+# 2. Load synthesized gate-level netlist
+read_verilog vecx_node_top_netlist.v
+hierarchy -check -top vecx_node_top
+proc; flatten; opt_clean
+design -stash gate
+
+# 3. Prove post-reset equivalence across all input sequences (cycles 2..16)
+design -copy-from gold -as gold vecx_node_top
+design -copy-from gate -as gate vecx_node_top
+miter -equiv -flatten gold gate miter
+sat -seq 16 -set-at 1 in_rst_n 0 -set-at 1 trigger 0 -set-at 2 in_rst_n 1 -prove trigger 0 -verify miter
