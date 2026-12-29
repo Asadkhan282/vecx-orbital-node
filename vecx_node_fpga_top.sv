@@ -1,7 +1,7 @@
 // vecx_node_fpga_top.sv
 // Pin-efficient FPGA wrapper around vecx_node_top for Lattice iCE40UP5K (sg48).
-// Reduces top-level I/O from 169 pins to 38 pins and registers telem_data
-// to cut output mux delay and prevent glitches on external telemetry lines.
+// Reduces top-level I/O from 169 pins to 38 pins and registers telem_data and
+// node_rollback_irq to eliminate combinational output feedthrough and glitches.
 
 module vecx_node_fpga_top (
     input  logic       clk,
@@ -53,6 +53,7 @@ module vecx_node_fpga_top (
     logic [15:0] scrub_mbu_cnt;
 
     logic [7:0]  telem_mux_next;
+    logic        node_rollback_irq_raw;
 
     always_ff @(posedge clk) begin
         if (!rst_n) begin
@@ -98,7 +99,7 @@ module vecx_node_fpga_top (
         .pwr_cap_pct      (pwr_cap_pct),
         .thermal_irq      (thermal_irq),
         .safe_mode        (safe_mode),
-        .node_rollback_irq(node_rollback_irq),
+        .node_rollback_irq(node_rollback_irq_raw),
         .seu_corrected_cnt(seu_corrected_cnt),
         .mbu_rollback_cnt (mbu_rollback_cnt),
         .scrub_healed_cnt (scrub_healed_cnt),
@@ -126,12 +127,15 @@ module vecx_node_fpga_top (
         endcase
     end
 
-    // Register telemetry output to break combinational output mux path
+    // Register telemetry and rollback IRQ outputs to break combinational output paths
     always_ff @(posedge clk) begin
-        if (!rst_n)
-            telem_data <= 8'h00;
-        else
-            telem_data <= telem_mux_next;
+        if (!rst_n) begin
+            telem_data        <= 8'h00;
+            node_rollback_irq <= 1'b0;
+        end else begin
+            telem_data        <= telem_mux_next;
+            node_rollback_irq <= node_rollback_irq_raw;
+        end
     end
 
 endmodule
