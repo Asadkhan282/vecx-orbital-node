@@ -1,6 +1,6 @@
 # VecX — Modular Commodity-Hardware Orbital Data Center
 
-First-principles systems model (**`vecx-node-sim` v1.0**) and verified 5-module SystemVerilog resilience suite (**`vecx-rtl` v1.0**) for **VecX's 10 kW modular orbital compute node** in **550–650 km dawn-dusk sun-synchronous orbit (SSO)**.
+First-principles systems model (**`vecx-node-sim` v1.0**) and signed-off 6-module SystemVerilog resilience suite (**`vecx-rtl` v1.1**, RTL-to-bitstream) for **VecX's 10 kW modular orbital compute node** in **550–650 km dawn-dusk sun-synchronous orbit (SSO)**.
 
 Live site: https://asadkhan282.github.io/vecx-space/
 
@@ -20,18 +20,50 @@ Live site: https://asadkhan282.github.io/vecx-space/
 <p><img src="vecx_mission_readiness_top.png" alt="VecX Mission Readiness Top" width="100%"></p>
 <p><img src="vecx_mission_readiness_bottom.png" alt="VecX Mission Readiness Bottom" width="100%"></p>
 
-## 2. Hardware / VLSI Resilience Suite (`vecx-rtl` v1.0)
+## 2. Hardware / VLSI Resilience Suite (`vecx-rtl` v1.1 — `commit 97674f3`)
 
-Run all 5 self-checking testbenches in one click on Windows with **`run_all.bat`**:
+The complete node-level resilience and thermal-guard controller (`vecx_node_top.sv` + 38-pin `vecx_node_fpga_top.sv` wrapper) is verified end-to-end with open-source EDA tools (Icarus Verilog, Yosys 0.33, `nextpnr-ice40`, and `icepack`).
+
+Run all **6/6** self-checking testbenches in one click on Windows with **`run_all.bat`**:
 
 | Module | Testbench | Result |
 | :--- | :--- | :--- |
-| `sel_watchdog.sv` | `tb_sel_watchdog.sv` | **5/5 PASS** (deglitch, SEL power cut, inrush blanking, lockout, host clear) |
+| `sel_watchdog.sv` | `tb_sel_watchdog.sv` | **5/5 PASS** (auto-sized 4-bit `timer_cnt`, deglitch, SEL power cut, inrush blanking, lockout, host clear) |
 | `secded_13_8.sv` | `tb_secded_13_8.sv` | **PASS** (13/13 SEUs healed silently, 78/78 MBUs detected) |
 | `vecx_slice_top.sv` | `tb_vecx_slice_top.sv` | **4/4 PASS** (end-to-end SEU, MBU rollback IRQ, SEL, counter clear) |
-| `dram_scrubber.sv` | `tb_dram_scrubber.sv` | **4/4 PASS** (autonomous in-place repair + MBU alert + wraparound) |
+| `dram_scrubber.sv` | `tb_dram_scrubber_check.sv` | **PASS** (16/16 single-port SRAM addresses aligned, 3 SEUs healed in place, 1 MBU flagged, 0 neighbor corruption) |
 | `thermal_throttle_ctrl.sv` | `tb_thermal_throttle_ctrl.sv` | **7/7 PASS** (JEDEC `85/95 °C` hysteresis DVFS guard) |
+| `vecx_node_top.sv` | `tb_vecx_node_top.sv` | **5/5 PASS** (full-chip integration: thermal, active SEU, background scrub, unified MBU IRQ, SEL scrub gating) |
 
 ### SEL Watchdog Waveform (`sel_watchdog.sv`)
 
 <p><img src="gtkwave.png" alt="VecX SEL Watchdog GTKWave Waveform" width="100%"></p>
+
+### Formal Equivalence, FPGA Place & Route, and Bitstream
+
+| Stage | Tool / Target | Verified Result |
+| :--- | :--- | :--- |
+| **Formal LEC (SAT Miter)** | Yosys 0.33 (`lec_miter.ys`, post-reset cycles `2–16`) | **`SAT proof finished - no model found: SUCCESS!`** (`236,595` vars, `639,172` clauses, `15.94 s` CPU, `251.69 MB` RAM, log hash `d33d721c22`) |
+| **Core FPGA Benchmark** | `nextpnr-ice40` (`iCE40HX8K ct256`, `vecx_node_top`, `169` pins) | **`332 / 7,680` LCs (4%)**, **`103.40 MHz`** post-route `Fmax` (up from `84.05 MHz` baseline; `106.88 MHz` pre-registered scrubber) |
+| **Pin-Efficient FPGA P&R** | `nextpnr-ice40` (`iCE40UP5K sg48`, `vecx_node_fpga_top`, **`38` pins**) | **`29.91 MHz`** post-route `Fmax` (PASS at `12.00 MHz`, `2.5x` headroom), `<async> -> <async>` `14.51 ns`, `clk -> <async>` `24.98 ns`, **`0` errors** |
+| **Flashable Bitstream** | `icepack` (`vecx_node_up5k.bin`) | **`102K`** · SHA-256 `eed9e30c1920a10b827475a8a6147497bce22a7b6b1fdf7016444f1d69db98b9` |
+
+### Key Engineering Improvements (`97674f3`)
+
+- **Single-port SRAM write-back safety (`dram_scrubber.sv`):** Registered `scrub_we`, `scrub_wr_code`, and `scrub_mbu_irq` with a 1-bit `wb_pending` hold state so `scrub_addr` stays aligned during in-place SEU repair (eliminates address-skew corruption and combinational glitch propagation).
+- **Critical-path & area reduction (`sel_watchdog.sv`):** Auto-sized `timer_cnt` with `$clog2` (**16 FFs → 4 FFs**) and replaced wide `>=` carry-chain comparators with single-LUT equality checks (`OFF_LAST` / `BLANK_LAST`), lifting `iCE40HX8K` `Fmax` from `84.05 MHz` to `106.88 MHz` (+27.2%) before scrubber registering and shrinking SAT variables from `271,548` to `236,595`.
+- **77.5% I/O reduction (`vecx_node_fpga_top.sv`):** Wrapped `vecx_node_top` with a compact 8-bit load/registered-telemetry interface (`169` → **`38` pins**), cutting `iCE40UP5K` output mux delay from `45.25 ns` to `24.98 ns` and closing `<async> -> <async>` at `14.51 ns` (down from `29.76 ns`).
+
+### Reproducing the EDA Flow
+
+```bash
+# 1. Synthesize vecx_node_top -> vecx_node_top_netlist.v
+yosys -s synth_final.ys
+
+# 2. Run formal SAT equivalence check (post-reset cycles 2..16)
+yosys -s lec_miter.ys
+
+# 3. Map, place-and-route, and pack 38-pin iCE40UP5K bitstream
+yosys -s map_up5k.ys
+nextpnr-ice40 --up5k --package sg48 --json vecx_node_up5k.json --asc vecx_node_up5k.asc --freq 12
+icepack vecx_node_up5k.asc vecx_node_up5k.bin
