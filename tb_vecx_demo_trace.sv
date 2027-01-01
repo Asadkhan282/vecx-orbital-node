@@ -104,6 +104,10 @@ module tb_vecx_demo_trace;
         for (c = 0; c < SCRUB_DEPTH; c = c + 1)
             sram[c] = clean_code;
 
+        // Latent supervisor SRAM faults to exercise background scrubber
+        sram[3] = clean_code ^ 13'b0_0000_0000_0100; // 1-bit SEU -> healed in place
+        sram[6] = clean_code ^ 13'b0_0000_0000_1100; // 2-bit MBU -> rollback IRQ
+
         fd = $fopen("vecx_demo_trace.csv", "w");
         $fwrite(fd, "cycle,dram_temp_c,therm_mode,pwr_cap_pct,safe_mode,pwr_en,fault_irq,slice_isolated,retry_count,node_rollback_irq,seu_corrected_cnt,mbu_rollback_cnt,scrub_healed_cnt,scrub_mbu_cnt,event\n");
 
