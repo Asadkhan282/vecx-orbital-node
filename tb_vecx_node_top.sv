@@ -115,21 +115,25 @@ module tb_vecx_node_top;
         rd_code          = 13'd0;
         scrub_enable     = 1'b1;
         scrub_tick       = 1'b0;
-        dram_temp_c      = 8'd70;
+        dram_temp_c      = 8'd84;
         step(2);
         rst_n = 1'b1;
         step(1);
 
-        // TEST 1: Thermal guard steps 70 -> 84 (THROTTLE 75%) -> 91 (SAFE 40%)
+        // TEST 1: Thermal guard holds 84 C nominal (FULL 100%) -> 88 C (THROTTLE 75%) -> 93 C (SAFE 40%)
         dram_temp_c = 8'd84;
         step(1);
+        if (pwr_cap_pct !== 7'd100 || thermal_irq !== 1'b0 || safe_mode !== 1'b0)
+            $fatal(1, "FAIL Test 1a: Expected FULL 100%% at 84 C nominal");
+        dram_temp_c = 8'd88;
+        step(1);
         if (pwr_cap_pct !== 7'd75 || thermal_irq !== 1'b1)
-            $fatal(1, "FAIL Test 1a: Expected THROTTLE 75%% at 84 C");
-        dram_temp_c = 8'd91;
+            $fatal(1, "FAIL Test 1b: Expected THROTTLE 75%% at 88 C");
+        dram_temp_c = 8'd93;
         step(1);
         if (pwr_cap_pct !== 7'd40 || safe_mode !== 1'b1)
-            $fatal(1, "FAIL Test 1b: Expected SAFE 40%% at 91 C");
-        $display("PASS Test 1: Thermal guard escalated 100%% -> 75%% -> 40%%.");
+            $fatal(1, "FAIL Test 1c: Expected SAFE 40%% at 93 C");
+        $display("PASS Test 1: Thermal guard held 84 C nominal (100%%) and escalated -> 75%% -> 40%%.");
 
         // TEST 2: Active read 1-bit SEU healed silently
         rd_code  = wr_code ^ (13'd1 << 7);

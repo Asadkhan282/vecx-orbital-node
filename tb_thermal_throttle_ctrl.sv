@@ -1,5 +1,6 @@
 // tb_thermal_throttle_ctrl.sv
 // Self-checking testbench for VecX DRAM thermal-ceiling guard FSM.
+// Aligned with 84 C nominal DRAM steady state (88/84 THROTTLE, 93/89 SAFE).
 
 `timescale 1ns/1ps
 
@@ -36,51 +37,51 @@ module tb_thermal_throttle_ctrl;
         $dumpvars(0, tb_thermal_throttle_ctrl);
 
         rst_n       = 1'b0;
-        dram_temp_c = 8'd70;
+        dram_temp_c = 8'd84;
         repeat (2) @(posedge clk);
         rst_n = 1'b1;
 
-        // 1) Normal operating point (70 C)
-        set_temp(8'd70);
+        // 1) Nominal steady-state operating point (84 C) -> must stay FULL (100%)
+        set_temp(8'd84);
         if (pwr_cap_pct !== 7'd100 || thermal_irq !== 1'b0 || safe_mode !== 1'b0)
-            $fatal(1, "FAIL Test 1: Expected FULL 100%% at 70 C");
-        $display("PASS Test 1: 70 C -> FULL (100%%).");
+            $fatal(1, "FAIL Test 1: Expected FULL 100%% at 84 C");
+        $display("PASS Test 1: 84 C (nominal) -> FULL (100%%).");
 
-        // 2) Cross 82 C -> enter THROTTLE (75%)
-        set_temp(8'd82);
+        // 2) Cross 88 C -> enter THROTTLE (75%)
+        set_temp(8'd88);
         if (pwr_cap_pct !== 7'd75 || thermal_irq !== 1'b1 || safe_mode !== 1'b0)
-            $fatal(1, "FAIL Test 2: Expected THROTTLE 75%% at 82 C");
-        $display("PASS Test 2: 82 C -> THROTTLE (75%%).");
+            $fatal(1, "FAIL Test 2: Expected THROTTLE 75%% at 88 C");
+        $display("PASS Test 2: 88 C -> THROTTLE (75%%).");
 
-        // 3) Hysteresis hold at 80 C (must STAY in THROTTLE)
-        set_temp(8'd80);
+        // 3) Hysteresis hold at 86 C (must STAY in THROTTLE)
+        set_temp(8'd86);
         if (pwr_cap_pct !== 7'd75)
-            $fatal(1, "FAIL Test 3: Hysteresis broken at 80 C (cap=%0d%%)", pwr_cap_pct);
-        $display("PASS Test 3: 80 C -> stayed THROTTLE (hysteresis held).");
+            $fatal(1, "FAIL Test 3: Hysteresis broken at 86 C (cap=%0d%%)", pwr_cap_pct);
+        $display("PASS Test 3: 86 C -> stayed THROTTLE (hysteresis held).");
 
-        // 4) Spike to 90 C -> enter SAFE (40%)
-        set_temp(8'd90);
+        // 4) Spike to 93 C -> enter SAFE (40%)
+        set_temp(8'd93);
         if (pwr_cap_pct !== 7'd40 || safe_mode !== 1'b1 || thermal_irq !== 1'b1)
-            $fatal(1, "FAIL Test 4: Expected SAFE 40%% at 90 C");
-        $display("PASS Test 4: 90 C -> SAFE (40%%).");
+            $fatal(1, "FAIL Test 4: Expected SAFE 40%% at 93 C");
+        $display("PASS Test 4: 93 C -> SAFE (40%%).");
 
-        // 5) Hysteresis hold at 87 C (must STAY in SAFE)
-        set_temp(8'd87);
+        // 5) Hysteresis hold at 91 C (must STAY in SAFE)
+        set_temp(8'd91);
         if (pwr_cap_pct !== 7'd40 || safe_mode !== 1'b1)
-            $fatal(1, "FAIL Test 5: SAFE hysteresis broken at 87 C");
-        $display("PASS Test 5: 87 C -> stayed SAFE (hysteresis held).");
+            $fatal(1, "FAIL Test 5: SAFE hysteresis broken at 91 C");
+        $display("PASS Test 5: 91 C -> stayed SAFE (hysteresis held).");
 
-        // 6) Cool to 85 C -> drop back to THROTTLE (75%)
-        set_temp(8'd85);
+        // 6) Cool to 89 C -> drop back to THROTTLE (75%)
+        set_temp(8'd89);
         if (pwr_cap_pct !== 7'd75 || safe_mode !== 1'b0 || thermal_irq !== 1'b1)
-            $fatal(1, "FAIL Test 6: Expected THROTTLE 75%% at 85 C");
-        $display("PASS Test 6: 85 C -> stepped back to THROTTLE (75%%).");
+            $fatal(1, "FAIL Test 6: Expected THROTTLE 75%% at 89 C");
+        $display("PASS Test 6: 89 C -> stepped back to THROTTLE (75%%).");
 
-        // 7) Cool to 78 C -> return cleanly to FULL (100%)
-        set_temp(8'd78);
+        // 7) Cool to 84 C -> return cleanly to FULL (100%)
+        set_temp(8'd84);
         if (pwr_cap_pct !== 7'd100 || thermal_irq !== 1'b0)
-            $fatal(1, "FAIL Test 7: Expected FULL 100%% at 78 C");
-        $display("PASS Test 7: 78 C -> recovered to FULL (100%%).");
+            $fatal(1, "FAIL Test 7: Expected FULL 100%% at 84 C");
+        $display("PASS Test 7: 84 C -> recovered to FULL (100%%).");
 
         $display("ALL 7 THERMAL THROTTLE TESTS PASSED.");
         $finish;

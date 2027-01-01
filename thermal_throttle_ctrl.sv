@@ -1,12 +1,14 @@
 // thermal_throttle_ctrl.sv
 // Closed-loop DRAM thermal-ceiling guard & hysteresis DVFS throttle FSM
-// for VecX orbital compute nodes (prevents JEDEC 85 C / 95 C refresh cliffs).
+// for VecX orbital compute nodes.
+// Nominal steady state (vecx-node-sim): 69 C radiator / 84 C DRAM (1x refresh).
+// Brief >85 C excursions enter 2x refresh; FSM caps power before 95 C ceiling.
 
 module thermal_throttle_ctrl #(
-    parameter logic [7:0] T_THROTTLE_ON  = 8'd82, // enter 75% cap before 85 C 2x cliff
-    parameter logic [7:0] T_THROTTLE_OFF = 8'd78, // 4 C hysteresis back to 100%
-    parameter logic [7:0] T_SAFE_ON      = 8'd90, // enter 40% cap before 95 C 4x cliff
-    parameter logic [7:0] T_SAFE_OFF     = 8'd85  // 5 C hysteresis back to 75%
+    parameter logic [7:0] T_THROTTLE_ON  = 8'd88, // +4 C above 84 C nominal -> 75% cap
+    parameter logic [7:0] T_THROTTLE_OFF = 8'd84, // 4 C hysteresis back to 100% (1x refresh)
+    parameter logic [7:0] T_SAFE_ON      = 8'd93, // 2 C margin below 95 C ceiling -> 40% cap
+    parameter logic [7:0] T_SAFE_OFF     = 8'd89  // 4 C hysteresis back to 75%
 ) (
     input  logic       clk,
     input  logic       rst_n,
