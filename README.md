@@ -6,8 +6,9 @@ Live site: https://asadkhan282.github.io/vecx-space/
 
 ## 1. Systems, Thermal & Economics (`vecx-node-sim` v1.0)
 
-- **Thermal ceiling pinned by DRAM (`T_rad = 69 °C`, `DRAM = 84 °C`):** Two-sided passive IR radiator (`1,272.7 W/m²` net flux) cuts thermal mass in half vs. 20 °C (**81.8 kg → 41.3 kg**) to hit **22.84 kg / eff-kW** at `1.0x` JEDEC refresh. Crossing 85 °C doubles refresh (`2.0x`), and 95 °C quadruples it (`4.0x`). *(Raw mass/eff-kW min sits at `79 °C` / `22.71 kg/eff-kW`, accepting `2.0x` refresh.)*
+- **Thermal ceiling pinned by DRAM (`T_rad = 69 °C`, `DRAM = 84 °C` nominal):** Two-sided passive IR radiator (`1,272.7 W/m²` net flux) cuts thermal mass in half vs. 20 °C (**81.8 kg → 41.3 kg**) to hit **22.84 kg / eff-kW** at `1.0x` JEDEC refresh. Nominal `84 °C` runs unthrottled (`ST_FULL`, 100%); brief `>85 °C` excursions enter `2.0x` refresh, with `thermal_throttle_ctrl.sv` capping power at `75%` (`88 °C` on / `84 °C` off) and `40%` (`93 °C` on / `89 °C` off) before the `95 °C` ceiling. *(Raw mass/eff-kW min sits at `79 °C` / `22.71 kg/eff-kW`, accepting `2.0x` refresh.)*
 - **Dry mass budget (`217.1 kg`, `9,506 W` effective):** Solar + PMAD (`33.61 m²`, `160.4 W/kg`) **67.8 kg (31.2%)** · Commodity Compute **65.0 kg (29.9%)** · Radiator + Loop (`8.54 m²`) **41.3 kg (19.0%)** · Structure & Avionics **33.1 kg (15.3%)** · LEO Shielding **10.0 kg (4.6%)**.
+  - **Radiator area basis:** Bare IT load `10,000 W / 1,272.7 W/m² = 7.86 m²`; total EOL thermal load incl. PMAD losses (`10,869.6 W`, `η = 0.92`) = **`8.54 m²`** (`~1,171 W/m²` relative to bare IT load).
 - **Split two-loop trade (`4.5 kg` plumbing penalty):** Loses at `T_hot = 75 °C` (`+2.4 kg`), crosses over near `82 °C`, saves **5.6 kg** at `95 °C` (`211.6 kg`, `22.26 kg/eff-kW`, `6.63 m²`).
 - **Launch `$/kg` break-even (5-yr TCO, `$15k/kW` std node):** **$42/kg** vs. `$0.08/kWh` (`PUE 1.35`) · **$335/kg** vs. `$0.18/kWh` (`PUE 1.45`) · **$697/kg** vs. `$0.30/kWh` (`PUE 1.50`).
 - **Starship-class launch (`100 t / 800 m³`):** `1.21 m³` stowed/node · **MASS-limited at 460 nodes (`4.37 eff-MW/launch`)** · `1 MW` IT cluster = **21.7 t** (`121.2 m³`).
@@ -20,7 +21,7 @@ Live site: https://asadkhan282.github.io/vecx-space/
 <p><img src="vecx_mission_readiness_top.png" alt="VecX Mission Readiness Top" width="100%"></p>
 <p><img src="vecx_mission_readiness_bottom.png" alt="VecX Mission Readiness Bottom" width="100%"></p>
 
-## 2. Hardware / VLSI Resilience Suite (`vecx-rtl` v1.1 — `commit 97674f3`)
+## 2. Hardware / VLSI Resilience Suite (`vecx-rtl` v1.1 — baseline `commit 97674f3`)
 
 The complete node-level resilience and thermal-guard controller (`vecx_node_top.sv` + 38-pin `vecx_node_fpga_top.sv` wrapper) is verified end-to-end with open-source EDA tools (Icarus Verilog, Yosys 0.33, `nextpnr-ice40`, and `icepack`).
 
@@ -32,14 +33,20 @@ Run all **6/6** self-checking testbenches in one click on Windows with **`run_al
 | `secded_13_8.sv` | `tb_secded_13_8.sv` | **PASS** (13/13 SEUs healed silently, 78/78 MBUs detected) |
 | `vecx_slice_top.sv` | `tb_vecx_slice_top.sv` | **4/4 PASS** (end-to-end SEU, MBU rollback IRQ, SEL, counter clear) |
 | `dram_scrubber.sv` | `tb_dram_scrubber_check.sv` | **PASS** (16/16 single-port SRAM addresses aligned, 3 SEUs healed in place, 1 MBU flagged, 0 neighbor corruption) |
-| `thermal_throttle_ctrl.sv` | `tb_thermal_throttle_ctrl.sv` | **7/7 PASS** (JEDEC `85/95 °C` hysteresis DVFS guard) |
+| `thermal_throttle_ctrl.sv` | `tb_thermal_throttle_ctrl.sv` | **Updated thresholds (`88/84 °C` 75%, `93/89 °C` 40%)** — re-run sim after updating testbench (`84 °C` nominal unthrottled) |
 | `vecx_node_top.sv` | `tb_vecx_node_top.sv` | **5/5 PASS** (full-chip integration: thermal, active SEU, background scrub, unified MBU IRQ, SEL scrub gating) |
+
+### Scope & System Boundary (FPGA Supervisor vs. GPU HBM)
+
+- **What `vecx-rtl` directly scrubs:** `dram_scrubber.sv` and `secded_13_8.sv` protect **exposed external/supervisor SRAM** (metadata, checkpoints, and telemetry buffers).
+- **What it does *not* directly scrub:** An external FPGA **cannot** directly scrub internal HBM inside a commercial NVIDIA GPU (which manages its own internal HBM controller and ECC).
+- **Out-of-band GPU supervision model:** On a commercial GPU node, `vecx-rtl` serves as the deterministic external authority—handling latchup power-cuts/reset (`sel_watchdog.sv`), adaptive thermal power-cap signaling (`thermal_throttle_ctrl.sv`), fault telemetry, and rollback/recovery triggers—paired with software/runtime-level error detection and checkpointing on the GPU host.
 
 ### SEL Watchdog Waveform (`sel_watchdog.sv`)
 
 <p><img src="gtkwave.png" alt="VecX SEL Watchdog GTKWave Waveform" width="100%"></p>
 
-### Formal Equivalence, FPGA Place & Route, and Bitstream
+### Formal Equivalence, FPGA Place & Route, and Bitstream *(baseline `97674f3` — re-run after thermal threshold update)*
 
 | Stage | Tool / Target | Verified Result |
 | :--- | :--- | :--- |
