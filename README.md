@@ -15,13 +15,25 @@ Live site: https://asadkhan282.github.io/vecx-space/
 - **5-yr LEO drag propellant (Hall thruster):** `400 km` = `49.98 kg` · **`550 km` = 3.97 kg** · **`650 km` = 0.85 kg**.
 - **Radiation resilience tax (ECC + Young/Daly checkpointing + SEL watchdog):** `1/wk` = **1.44%** · `1/day` = **2.52%** · `1/12h (SAA)` = **3.26%** · `1/hr (storm)` = **10.21%**.
 
+### Launch-Cost Sensitivity (`217.1 kg` dry · `416,363 kWh` over 5 yr in dawn-dusk SSO)
+
+| Launch Price (`$/kg`) | Launch Cost / Node | Marginal Launch Cost / eff-kWh | 69 °C Radiator Saving (`40.5 kg`) |
+| ---: | ---: | ---: | ---: |
+| **$50/kg** *(long-term Starship)* | $10,855 | $0.026/kWh | $2,025 |
+| **$100/kg** *(mature reusable)* | $21,710 | $0.052/kWh | $4,050 |
+| **$500/kg** *(early heavy-lift)* | $108,550 | $0.261/kWh | $20,250 |
+| **$1,000/kg** *(rideshare target)* | $217,100 | $0.521/kWh | $40,500 |
+| **$5,000/kg** *(current F9-class)* | $1,085,500 | $2.607/kWh | $202,500 |
+
+*(Marginal launch cost only; excludes node hardware CapEx, anchored separately above against terrestrial power.)*
+
 ### Trade Study & Validation Plots
 
 <p><img src="vecx_node_analysis.png" alt="VecX 10 kW Node Trade Study" width="100%"></p>
 <p><img src="vecx_mission_readiness_top.png" alt="VecX Mission Readiness Top" width="100%"></p>
 <p><img src="vecx_mission_readiness_bottom.png" alt="VecX Mission Readiness Bottom" width="100%"></p>
 
-## 2. Hardware / VLSI Resilience Suite (`vecx-rtl` v1.1 — 6/6 Verified)
+## 2. Hardware / VLSI Resilience Suite (`vecx-rtl` v1.1 — 6/6 Verified, 0 Warnings)
 
 The complete node-level resilience and thermal-guard controller (`vecx_node_top.sv` + 38-pin `vecx_node_fpga_top.sv` wrapper) is verified end-to-end with open-source EDA tools (Icarus Verilog, Yosys 0.33, `nextpnr-ice40`, and `icepack`).
 
@@ -30,11 +42,36 @@ Run all **6/6** self-checking testbenches in one click on Windows with **`run_al
 | Module | Testbench | Result |
 | :--- | :--- | :--- |
 | `sel_watchdog.sv` | `tb_sel_watchdog.sv` | **5/5 PASS** (auto-sized 4-bit `timer_cnt`, deglitch, SEL power cut, inrush blanking, lockout, host clear) |
-| `secded_13_8.sv` | `tb_secded_13_8.sv` | **PASS** (13/13 SEUs healed silently, 78/78 MBUs detected) |
+| `secded_13_8.sv` | `tb_secded_13_8.sv` | **PASS** (13/13 SEUs healed silently, 78/78 MBUs detected; warning-free continuous-`assign` codec) |
 | `vecx_slice_top.sv` | `tb_vecx_slice_top.sv` | **4/4 PASS** (end-to-end SEU, MBU rollback IRQ, SEL, counter clear) |
 | `dram_scrubber.sv` | `tb_dram_scrubber_check.sv` | **PASS** (16/16 single-port SRAM addresses aligned, 3 SEUs healed in place, 1 MBU flagged, 0 neighbor corruption) |
 | `thermal_throttle_ctrl.sv` | `tb_thermal_throttle_ctrl.sv` | **7/7 PASS** (`84 °C` nominal unthrottled; `88/84 °C` 75% & `93/89 °C` 40% hysteresis DVFS guard) |
 | `vecx_node_top.sv` | `tb_vecx_node_top.sv` | **5/5 PASS** (full-chip integration: `84 → 88 → 93 °C` thermal guard, active SEU, background scrub, unified MBU IRQ, SEL scrub gating) |
+
+### Live RTL → Checkpointed NumPy Matmul Demo (`tb_vecx_demo_trace.sv` + `run_demo.py`)
+
+Drives a real `64×64` `float32` iterative matrix-multiply job (`state = tanh(state @ W)`) directly off cycle-accurate `vecx_node_top.sv` RTL outputs (`vecx_demo_trace.csv`) across a 100-cycle fault storm (`84 → 88 → 93 °C`, active SEU, active MBU, and SEL latchup):
+
+<p><img src="vecx_live_demo.png" alt="VecX Live RTL Supervisor Steering Checkpointed NumPy Matmul" width="100%"></p>
+
+```text
+  [cycle 61] SEU HEALED     | 0 corruption, 0 rollback (cnt=1)
+  [cycle 66] MBU ROLLBACK   | restored ckpt (-24 matmul steps)
+  [cycle 74] SEL PWR CUT    | paused @ step=210 (retry=1)
+  [cycle 90] SEL RECOVERED  | resumed @ 100% cap
+--------------------------------------------------------------------
+SEUs healed silent : 1 (0 lost steps)
+MBU rollbacks      : 1 (24 matmul steps restored)
+SEL off cycles     : 16
+Verified matmuls   : 250 / 400 ideal (62.5% effective)
+Golden max|diff|   : 0.00e+00 (EXACT MATCH)
+```
+
+Reproduce locally:
+```bash
+iverilog -g2012 -o demo_trace.vvp secded_13_8.sv sel_watchdog.sv vecx_slice_top.sv dram_scrubber.sv thermal_throttle_ctrl.sv vecx_node_top.sv tb_vecx_demo_trace.sv && vvp demo_trace.vvp
+python run_demo.py
+```
 
 ### Scope & System Boundary (FPGA Supervisor vs. GPU HBM)
 
@@ -56,8 +93,10 @@ Run all **6/6** self-checking testbenches in one click on Windows with **`run_al
 | **Flashable Bitstream** | `icepack` (`vecx_node_up5k.bin`) | **`102K`** · SHA-256 `bdc037d1a7b6c0c6a55c3e59ac3c26c0dbfa276d23df06bc53e9efabc881ebed` |
 | **Core FPGA Benchmark *(prior `97674f3` baseline)*** | `nextpnr-ice40` (`iCE40HX8K ct256`, `vecx_node_top`, `169` pins) | **`332 / 7,680` LCs (4%)**, **`103.40 MHz`** post-route `Fmax` *(up from `84.05 MHz` baseline; not yet re-run on `c4ce4c9`)* |
 
-### Key Engineering Improvements (`97674f3` → `c4ce4c9`)
+### Key Engineering Improvements (`97674f3` → `c4ce4c9`+)
 
+- **Warning-free SECDED codec (`secded_13_8.sv`):** Replaced `always_comb` constant bit-selects with pure continuous `assign` statements and a 12-bit XOR `fix_mask`, eliminating all Icarus Verilog warnings while keeping 6/6 test suites passing bit-for-bit.
+- **Live RTL-to-workload demo (`tb_vecx_demo_trace.sv` + `run_demo.py`):** Connected cycle-accurate `vecx_node_top.sv` outputs to a real `64×64` `float32` checkpointed NumPy matrix-multiply job, demonstrating silent SEU healing, MBU array rollback, SEL power-cut/recovery, and `0.00e+00` golden match.
 - **Nominal thermal headroom alignment (`c4ce4c9`):** Updated `thermal_throttle_ctrl.sv` hysteresis thresholds to **`88/84 °C` (75%)** and **`93/89 °C` (40%)** so the `84 °C` nominal DRAM steady state remains unthrottled in `ST_FULL (100%)`, with updated `tb_thermal_throttle_ctrl.sv` (7/7), `tb_vecx_node_top.sv` (5/5), formal SAT proof (`235,523` vars / `636,404` clauses), and `iCE40UP5K` bitstream.
 - **Single-port SRAM write-back safety (`dram_scrubber.sv`):** Registered `scrub_we`, `scrub_wr_code`, and `scrub_mbu_irq` with a 1-bit `wb_pending` hold state so `scrub_addr` stays aligned during in-place SEU repair (eliminates address-skew corruption and combinational glitch propagation).
 - **Critical-path & area reduction (`sel_watchdog.sv`):** Auto-sized `timer_cnt` with `$clog2` (**16 FFs → 4 FFs**) and replaced wide `>=` carry-chain comparators with single-LUT equality checks (`OFF_LAST` / `BLANK_LAST`), lifting `iCE40HX8K` `Fmax` from `84.05 MHz` to `106.88 MHz` (+27.2%) before scrubber registering and shrinking SAT variables from `271,548` to `236,595` (now `235,523` on `c4ce4c9`).
@@ -76,3 +115,4 @@ yosys -s lec_miter.ys
 yosys -s map_up5k.ys
 nextpnr-ice40 --up5k --package sg48 --json vecx_node_up5k.json --asc vecx_node_up5k.asc --freq 12
 icepack vecx_node_up5k.asc vecx_node_up5k.bin
+```
