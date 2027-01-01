@@ -21,7 +21,7 @@ Live site: https://asadkhan282.github.io/vecx-space/
 <p><img src="vecx_mission_readiness_top.png" alt="VecX Mission Readiness Top" width="100%"></p>
 <p><img src="vecx_mission_readiness_bottom.png" alt="VecX Mission Readiness Bottom" width="100%"></p>
 
-## 2. Hardware / VLSI Resilience Suite (`vecx-rtl` v1.1 — baseline `commit 97674f3`)
+## 2. Hardware / VLSI Resilience Suite (`vecx-rtl` v1.1 — 6/6 Verified)
 
 The complete node-level resilience and thermal-guard controller (`vecx_node_top.sv` + 38-pin `vecx_node_fpga_top.sv` wrapper) is verified end-to-end with open-source EDA tools (Icarus Verilog, Yosys 0.33, `nextpnr-ice40`, and `icepack`).
 
@@ -33,8 +33,8 @@ Run all **6/6** self-checking testbenches in one click on Windows with **`run_al
 | `secded_13_8.sv` | `tb_secded_13_8.sv` | **PASS** (13/13 SEUs healed silently, 78/78 MBUs detected) |
 | `vecx_slice_top.sv` | `tb_vecx_slice_top.sv` | **4/4 PASS** (end-to-end SEU, MBU rollback IRQ, SEL, counter clear) |
 | `dram_scrubber.sv` | `tb_dram_scrubber_check.sv` | **PASS** (16/16 single-port SRAM addresses aligned, 3 SEUs healed in place, 1 MBU flagged, 0 neighbor corruption) |
-| `thermal_throttle_ctrl.sv` | `tb_thermal_throttle_ctrl.sv` | **Updated thresholds (`88/84 °C` 75%, `93/89 °C` 40%)** — re-run sim after updating testbench (`84 °C` nominal unthrottled) |
-| `vecx_node_top.sv` | `tb_vecx_node_top.sv` | **5/5 PASS** (full-chip integration: thermal, active SEU, background scrub, unified MBU IRQ, SEL scrub gating) |
+| `thermal_throttle_ctrl.sv` | `tb_thermal_throttle_ctrl.sv` | **7/7 PASS** (`84 °C` nominal unthrottled; `88/84 °C` 75% & `93/89 °C` 40% hysteresis DVFS guard) |
+| `vecx_node_top.sv` | `tb_vecx_node_top.sv` | **5/5 PASS** (full-chip integration: `84 → 88 → 93 °C` thermal guard, active SEU, background scrub, unified MBU IRQ, SEL scrub gating) |
 
 ### Scope & System Boundary (FPGA Supervisor vs. GPU HBM)
 
