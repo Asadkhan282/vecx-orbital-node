@@ -46,20 +46,22 @@ Run all **6/6** self-checking testbenches in one click on Windows with **`run_al
 
 <p><img src="gtkwave.png" alt="VecX SEL Watchdog GTKWave Waveform" width="100%"></p>
 
-### Formal Equivalence, FPGA Place & Route, and Bitstream *(baseline `97674f3` — re-run after thermal threshold update)*
+### Formal Equivalence, FPGA Place & Route, and Bitstream (Signed off on `c4ce4c9`)
 
 | Stage | Tool / Target | Verified Result |
 | :--- | :--- | :--- |
-| **Formal LEC (SAT Miter)** | Yosys 0.33 (`lec_miter.ys`, post-reset cycles `2–16`) | **`SAT proof finished - no model found: SUCCESS!`** (`236,595` vars, `639,172` clauses, `15.94 s` CPU, `251.69 MB` RAM, log hash `d33d721c22`) |
-| **Core FPGA Benchmark** | `nextpnr-ice40` (`iCE40HX8K ct256`, `vecx_node_top`, `169` pins) | **`332 / 7,680` LCs (4%)**, **`103.40 MHz`** post-route `Fmax` (up from `84.05 MHz` baseline; `106.88 MHz` pre-registered scrubber) |
-| **Pin-Efficient FPGA P&R** | `nextpnr-ice40` (`iCE40UP5K sg48`, `vecx_node_fpga_top`, **`38` pins**) | **`29.91 MHz`** post-route `Fmax` (PASS at `12.00 MHz`, `2.5x` headroom), `<async> -> <async>` `14.51 ns`, `clk -> <async>` `24.98 ns`, **`0` errors** |
-| **Flashable Bitstream** | `icepack` (`vecx_node_up5k.bin`) | **`102K`** · SHA-256 `eed9e30c1920a10b827475a8a6147497bce22a7b6b1fdf7016444f1d69db98b9` |
+| **Synthesis & Mapping** | Yosys 0.33 (`synth_final.ys` / `map_up5k.ys`) | **`688` cells** (`0784fcae0f`, `1.27 s` CPU, `25.95 MB`) / **`622` UP5K cells** (`374 SB_LUT4`, `97 SB_CARRY`, `151 SB_DFF*`, `b6e8969c26`, `0` problems) |
+| **Formal LEC (SAT Miter)** | Yosys 0.33 (`lec_miter.ys`, post-reset cycles `2–16`) | **`SAT proof finished - no model found: SUCCESS!`** (`235,523` vars, `636,404` clauses, `17.49 s` CPU, `236.81 MB` RAM, log hash `182b8095f3`) |
+| **Pin-Efficient FPGA P&R** | `nextpnr-ice40` (`iCE40UP5K sg48`, `vecx_node_fpga_top`, **`38` pins**) | **`475 / 5,280` LCs (8%)**, **`29.86 MHz`** post-route `Fmax` (PASS at `12.00 MHz`, `2.5x` headroom), `<async> -> clk` `24.33 ns`, `clk -> <async>` `12.32 ns`, **`1 warning, 0 errors`** |
+| **Flashable Bitstream** | `icepack` (`vecx_node_up5k.bin`) | **`102K`** · SHA-256 `bdc037d1a7b6c0c6a55c3e59ac3c26c0dbfa276d23df06bc53e9efabc881ebed` |
+| **Core FPGA Benchmark *(prior `97674f3` baseline)*** | `nextpnr-ice40` (`iCE40HX8K ct256`, `vecx_node_top`, `169` pins) | **`332 / 7,680` LCs (4%)**, **`103.40 MHz`** post-route `Fmax` *(up from `84.05 MHz` baseline; not yet re-run on `c4ce4c9`)* |
 
-### Key Engineering Improvements (`97674f3`)
+### Key Engineering Improvements (`97674f3` → `c4ce4c9`)
 
+- **Nominal thermal headroom alignment (`c4ce4c9`):** Updated `thermal_throttle_ctrl.sv` hysteresis thresholds to **`88/84 °C` (75%)** and **`93/89 °C` (40%)** so the `84 °C` nominal DRAM steady state remains unthrottled in `ST_FULL (100%)`, with updated `tb_thermal_throttle_ctrl.sv` (7/7), `tb_vecx_node_top.sv` (5/5), formal SAT proof (`235,523` vars / `636,404` clauses), and `iCE40UP5K` bitstream.
 - **Single-port SRAM write-back safety (`dram_scrubber.sv`):** Registered `scrub_we`, `scrub_wr_code`, and `scrub_mbu_irq` with a 1-bit `wb_pending` hold state so `scrub_addr` stays aligned during in-place SEU repair (eliminates address-skew corruption and combinational glitch propagation).
-- **Critical-path & area reduction (`sel_watchdog.sv`):** Auto-sized `timer_cnt` with `$clog2` (**16 FFs → 4 FFs**) and replaced wide `>=` carry-chain comparators with single-LUT equality checks (`OFF_LAST` / `BLANK_LAST`), lifting `iCE40HX8K` `Fmax` from `84.05 MHz` to `106.88 MHz` (+27.2%) before scrubber registering and shrinking SAT variables from `271,548` to `236,595`.
-- **77.5% I/O reduction (`vecx_node_fpga_top.sv`):** Wrapped `vecx_node_top` with a compact 8-bit load/registered-telemetry interface (`169` → **`38` pins**), cutting `iCE40UP5K` output mux delay from `45.25 ns` to `24.98 ns` and closing `<async> -> <async>` at `14.51 ns` (down from `29.76 ns`).
+- **Critical-path & area reduction (`sel_watchdog.sv`):** Auto-sized `timer_cnt` with `$clog2` (**16 FFs → 4 FFs**) and replaced wide `>=` carry-chain comparators with single-LUT equality checks (`OFF_LAST` / `BLANK_LAST`), lifting `iCE40HX8K` `Fmax` from `84.05 MHz` to `106.88 MHz` (+27.2%) before scrubber registering and shrinking SAT variables from `271,548` to `236,595` (now `235,523` on `c4ce4c9`).
+- **77.5% I/O reduction (`vecx_node_fpga_top.sv`):** Wrapped `vecx_node_top` with a compact 8-bit load/registered-telemetry interface (`169` → **`38` pins**), closing `iCE40UP5K` post-route timing at **`29.86 MHz`** (`12.00 MHz` target) with **`24.33 ns`** `<async> -> clk` and **`12.32 ns`** `clk -> <async>` delay.
 
 ### Reproducing the EDA Flow
 
